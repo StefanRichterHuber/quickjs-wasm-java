@@ -802,9 +802,7 @@ public class QuickJSContextTest {
             assertFalse(r1.isDone());
             CompletableFuture<Object> r2 = context.evalAsync("await trigger(\"Classic resolve\");");
             // Context.poll is required to trigger further steps in the async runtime
-            while (context.poll()) {
-                Thread.sleep(10);
-            }
+            context.drainPendingJobs();
             assertTrue(r1.isDone());
             assertTrue(r2.isDone());
         }
@@ -827,9 +825,7 @@ public class QuickJSContextTest {
 
             assertNotNull(r1);
             assertFalse(r1.isDone());
-            while (context.poll()) {
-                Thread.sleep(10);
-            }
+            context.drainPendingJobs();
             assertTrue(r1.isDone());
             assertEquals("Classic resolve", r1.join());
         }
@@ -852,9 +848,7 @@ public class QuickJSContextTest {
 
             assertNotNull(r1);
             assertFalse(r1.isDone());
-            while (context.poll()) {
-                Thread.sleep(10);
-            }
+            context.drainPendingJobs();
             assertTrue(r1.isCompletedExceptionally());
         }
     }
@@ -873,13 +867,9 @@ public class QuickJSContextTest {
                 context.setGlobal("p0", promise);
 
                 CompletableFuture<Object> r1 = context.evalAsync("await p0");
-                while (context.poll()) {
-                    Thread.sleep(10);
-                }
+                context.drainPendingJobs();
                 promise.complete(53);
-                while (context.poll()) {
-                    Thread.sleep(10);
-                }
+                context.drainPendingJobs();
                 assertEquals(53, promise.join());
                 assertEquals(53, r1.join());
             }
@@ -890,14 +880,10 @@ public class QuickJSContextTest {
                 CompletableFuture result = context.evalAsync("await p.then((v) => { return v * 3; });");
                 LOGGER.debug(result);
 
-                while (context.poll()) {
-                    Thread.sleep(10);
-                }
+                context.drainPendingJobs();
                 assertFalse(((CompletableFuture) result).isDone());
                 promise.complete(54);
-                while (context.poll()) {
-                    Thread.sleep(10);
-                }
+                context.drainPendingJobs();
                 assertTrue(((CompletableFuture) result).isDone());
                 assertEquals(162, ((CompletableFuture) result).join());
             }
@@ -926,9 +912,7 @@ public class QuickJSContextTest {
 
             // Result is not completed here
             assertFalse(((CompletableFuture) result).isDone());
-            while (context.poll()) {
-                Thread.sleep(10);
-            }
+            context.drainPendingJobs();
             // Even after emptying the event pipeline it is still not completed
             assertFalse(((CompletableFuture) result).isDone());
 
@@ -936,9 +920,7 @@ public class QuickJSContextTest {
             cf.complete(42);
 
             // Empty the event pipeline -> the CompletableFuture will be completed here
-            while (context.poll()) {
-                Thread.sleep(10);
-            }
+            context.drainPendingJobs();
             assertTrue(((CompletableFuture) result).isDone());
             assertEquals(42, ((CompletableFuture) result).join());
         }
@@ -958,6 +940,7 @@ public class QuickJSContextTest {
             Object o = context.construct("Foo", 1);
             assertTrue(o instanceof QuickJSObject);
 
+            @SuppressWarnings("rawtypes")
             QuickJSObject object = (QuickJSObject) o;
             o = object.get("a");
             assertEquals(1, o);
