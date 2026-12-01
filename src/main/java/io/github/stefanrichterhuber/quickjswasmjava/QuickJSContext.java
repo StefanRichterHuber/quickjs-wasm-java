@@ -80,9 +80,9 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
     private final ExportFunction invoke;
 
     /**
-     * The native poll function.
+     * The native drainJobs function.
      */
-    private final ExportFunction poll;
+    private final ExportFunction drainJobs;
 
     /**
      * List of resources that are dependent on this context. If this context is
@@ -118,7 +118,7 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
         this.getGlobal = runtime.getInstance().export("get_global_wasm");
         this.invoke = runtime.getInstance().export("invoke_wasm");
         this.evalAsync = runtime.getInstance().export("eval_script_async_wasm");
-        this.poll = runtime.getInstance().export("poll_wasm");
+        this.drainJobs = runtime.getInstance().export("drain_jobs_wasm");
         this.contextPtr = createContext.apply(runtime.getRuntimePointer())[0];
         if (this.contextPtr == 0) {
             throw new IllegalStateException(
@@ -230,7 +230,8 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
      * @param name The name of the function to invoke.
      * @param args The arguments to pass to the function.
      * @return The result of the function.
-     * @throws NoSuchMethodException
+     * @throws NoSuchMethodException if there is no function with the given name in
+     *                               the context.
      */
     public Object invoke(String name, Object... args) throws NoSuchMethodException {
         if (name == null || name.isEmpty()) {
@@ -273,11 +274,14 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
      * @return The result of the function.
      */
     public Object construct(String name, Object... args) {
-        // A class definition like "class X { }" does not create an object in globalThis.
-        // It seems the only way to retrieve a reference is by querying the global lexical
+        // A class definition like "class X { }" does not create an object in
+        // globalThis.
+        // It seems the only way to retrieve a reference is by querying the global
+        // lexical
         // binding - i.e. call "eval".
         // Only do this on a string that evaluates to a single identifier, and if it's a
-        // function, call construct(). It's verified as a constructor-function within WASM.
+        // function, call construct(). It's verified as a constructor-function within
+        // WASM.
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("Name must not be null or empty");
         }
@@ -339,13 +343,33 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
     }
 
     /**
-     * Polls the QuickJS context for pending jobs.
+     * Polls the QuickJS context for pending jobs. Drains the job queue and executes
+     * any pending jobs.
      * 
-     * @return true if there are pending jobs, false otherwise.
+     * @return true if there are more pending jobs, false otherwise. Since rquickjs
+     *         0.15.0, this method always drains the job queue and returns false.
+     * @deprecated Use {@link #drainPendingJobs()} instead.
+     * @throws QuickJSException containing the JS
+     *                          exception of the failed job
      */
-    public boolean poll() {
-        long[] result = poll.apply(contextPtr);
-        return result[0] == 1;
+    @Deprecated
+    public boolean poll() throws QuickJSException {
+        drainPendingJobs();
+        return false;
+    }
+
+    /**
+     * Drains the job queue and executes aall pending jobs.
+     * 
+     * @throws QuickJSException containing the JS
+     *                          exception of the failed job
+     */
+    public void drainPendingJobs() throws QuickJSException {
+        final long[] result = drainJobs.apply(contextPtr);
+        final Object resultobj = handleNativeResult(result);
+        if (resultobj instanceof QuickJSException) {
+            throw (QuickJSException) resultobj;
+        }
     }
 
     /**
@@ -558,6 +582,7 @@ public final class QuickJSContext implements AutoCloseable, Invocable {
      * functions can be called as if they were java functions.
      * 
      * @param <T>   The type of the interface.
+     * @param thiz  The js object to retrieve the interface from.
      * @param clasz The class of the interface.
      * @return The interface.
      */

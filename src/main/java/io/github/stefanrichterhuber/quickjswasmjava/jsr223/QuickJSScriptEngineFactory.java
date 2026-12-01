@@ -6,6 +6,13 @@ import java.util.List;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
 
+/**
+ * A JSR 223 ScriptEngineFactory implementation for QuickJS. This class allows
+ * you to
+ * create instances of the QuickJSScriptEngine, which can evaluate JavaScript
+ * code using the QuickJS engine.
+ * QuickJSScriptEngineFactory
+ */
 public class QuickJSScriptEngineFactory implements ScriptEngineFactory {
 
     @Override

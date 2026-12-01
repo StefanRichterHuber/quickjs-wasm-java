@@ -61,9 +61,15 @@ pub fn eval_script_async(ctx: &Ctx<'_>, script: String) -> rquickjs::Result<JSJa
 }
 
 #[wasm_export]
-pub fn poll(ctx: &Ctx<'_>) -> rquickjs::Result<bool> {
-    debug!("Polling async script");
-    Ok(ctx.execute_pending_job())
+pub fn drain_jobs(ctx: &Ctx<'_>) -> rquickjs::Result<JSJavaProxy> {
+    debug!("Draining async job queue");
+    match ctx.drain_jobs() {
+        Ok(_) => Ok(JSJavaProxy::Null),
+        Err(e) => {
+            let v = e.into_value(ctx)?;
+            JSJavaProxy::from_js(ctx, v)
+        }
+    }
 }
 
 /// Invokes a function in the QuickJS context.

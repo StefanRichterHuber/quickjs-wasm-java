@@ -17,12 +17,21 @@ import io.github.stefanrichterhuber.quickjswasmjava.QuickJSFunction;
 import io.github.stefanrichterhuber.quickjswasmjava.QuickJSObject;
 import io.github.stefanrichterhuber.quickjswasmjava.QuickJSRuntime;
 
+/**
+ * A JSR 223 ScriptEngine implementation for QuickJS. This class allows you to
+ * evaluate JavaScript code using the QuickJS engine
+ */
 public class QuickJSScriptEngine extends AbstractScriptEngine implements Invocable, AutoCloseable {
 
     private final QuickJSScriptEngineFactory factory;
     private final QuickJSRuntime runtime;
     private final QuickJSContext context;
 
+    /**
+     * Creates a new instance of QuickJSScriptEngine with the specified factory.
+     * 
+     * @param factory The QuickJSScriptEngineFactory that created this engine.
+     */
     public QuickJSScriptEngine(QuickJSScriptEngineFactory factory) {
         this.factory = factory;
         this.runtime = new QuickJSRuntime();
