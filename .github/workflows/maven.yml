@@ -43,7 +43,8 @@ jobs:
         paths: |
           ${{ github.workspace }}/target/site/jacoco/jacoco.xml
         token: ${{ secrets.GITHUB_TOKEN }}
-        min-coverage-overall: 50 # Optional: Fail build if coverage is low
-        min-coverage-changed-files: 80 # Optional: Fail if new code is poorly covered
+        # The minimums only choose the pass/fail emoji in the comment; they do not fail the build
+        min-coverage-overall: 50
+        min-coverage-changed-lines: 80
         title: Code Coverage
         update-comment: true # Updates the existing comment instead of creating new ones
