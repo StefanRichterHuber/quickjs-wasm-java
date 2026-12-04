@@ -2,7 +2,8 @@
 # development version. Started manually: Actions -> Release -> Run workflow.
 #
 # Order matters, because a Central release cannot be undone: nothing is pushed to git before Central
-# reports the deployment as PUBLISHED. If anything fails earlier, simply run the workflow again.
+# reports the deployment as PUBLISHING (past validation, cannot be dropped anymore) or PUBLISHED.
+# If anything fails earlier, simply run the workflow again.
 
 name: Release
 
@@ -34,7 +35,8 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Build ~5 min plus up to 90 min waiting for Central
+    timeout-minutes: 120
     # Secrets live in this environment only
     environment: release
     permissions:
@@ -191,18 +193,29 @@ jobs:
             -F "bundle=@target/central-bundle.zip" \
             "$api/upload?name=quickjs-wasm-java-$TAG&publishingType=AUTOMATIC")
           echo "Deployment $id uploaded" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Publishing usually takes 5-15 minutes
-          for i in $(seq 1 90); do
-            status=$(curl -fsS -X POST -H "$auth" "$api/status?id=$id")
-            state=$(jq -r .deploymentState <<<"$status")
+          # Publishing usually takes 5-15 minutes, but Central sometimes needs well over an hour
+          state=UNKNOWN
+          deadline=$((SECONDS + 90 * 60))
+          while (( SECONDS < deadline )); do
+            # Tolerate transient API errors instead of aborting the release half way
+            if status=$(curl -fsS --retry 3 -X POST -H "$auth" "$api/status?id=$id"); then
+              state=$(jq -r .deploymentState <<<"$status")
+            fi
             echo "$(date +%T) $state"
             case "$state" in
               PUBLISHED) echo "Deployment $id published" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
               FAILED) echo "::error::Deployment $id failed"; jq . <<<"$status"; exit 1 ;;
             esac
-            sleep 20
+            sleep 30
           done
-          echo "::error::Timeout waiting for deployment $id, check https://central.sonatype.com/publishing/deployments"
+          if [[ "$state" == PUBLISHING ]]; then
+            # Validation passed and a deployment in PUBLISHING can no longer be dropped: the release
+            # will appear on Central, so tag it now rather than lose the release commit
+            echo "::warning::Deployment $id is still PUBLISHING; continuing, it will appear on Central shortly" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::Timeout waiting for deployment $id (state $state), check https://central.sonatype.com/publishing/deployments"
           exit 1
 
       - name: Push tag and bump to next development version
